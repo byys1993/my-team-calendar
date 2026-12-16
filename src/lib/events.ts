@@ -40,24 +40,43 @@ export async function recordEvent(db: Db, visitorId: string, event: EventName, n
 
 export interface FunnelRow {
   days: number;
-  visitors: number;
+  visitors: number; // linkOnly 를 뺀 방문자
+  linkOnly: number; // 링크로 팀만 추가하고 나간 방문자 (visitors·events 에는 들어 있지 않다)
   events: Record<EventName, number>;
 }
+
+// 팀 추가 링크(/?add=)로 들어와 팀만 추가되고, 다른 행동도 없고 다른 날 다시 오지도 않은 방문자.
+// 일반 브라우저처럼 보이는 로봇이 팀 페이지의 추가 링크를 따라다니면 이렇게 남는다 (2026-12-09~13 에 187건).
+// 기록은 지우지 않고 셀 때만 뺀다. 다시 오거나 다른 행동을 하면 저절로 다시 세어진다.
+const LINK_ONLY = `link_only as (
+  select e.visitor from event_day e
+  group by e.visitor
+  having bool_or(e.event = 'link_add') and bool_and(e.event in ('link_add', 'team_pick'))
+     and (select count(*) from visitor_day d where d.visitor = e.visitor) <= 1
+)`;
 
 // 최근 N일 동안 행동별로 '한 번이라도 한 사람' 수
 export async function funnel(db: Db, days: number, now = new Date()): Promise<FunnelRow> {
   // now 를 포함한 N일 (한국 날짜 기준 from ~ to)
   const from = seoulDay(new Date(now.getTime() - (days - 1) * 86_400_000));
   const to = seoulDay(now);
-  const [v] = await db.query<{ n: number }>(
-    "select count(distinct visitor)::int as n from visitor_day where day between $1 and $2",
+  const [v] = await db.query<{ n: number; link_only: number }>(
+    `with ${LINK_ONLY}
+     select count(distinct v.visitor) filter (where l.visitor is null)::int as n,
+            count(distinct v.visitor) filter (where l.visitor is not null)::int as link_only
+     from visitor_day v left join link_only l on l.visitor = v.visitor
+     where v.day between $1 and $2`,
     [from, to],
   );
   const rows = await db.query<{ event: string; n: number }>(
-    "select event, count(distinct visitor)::int as n from event_day where day between $1 and $2 group by event",
+    `with ${LINK_ONLY}
+     select e.event, count(distinct e.visitor)::int as n
+     from event_day e left join link_only l on l.visitor = e.visitor
+     where e.day between $1 and $2 and l.visitor is null
+     group by e.event`,
     [from, to],
   );
   const events = Object.fromEntries(EVENTS.map((e) => [e, 0])) as Record<EventName, number>;
   for (const r of rows) if (isEventName(r.event)) events[r.event] = r.n;
-  return { days, visitors: v.n, events };
+  return { days, visitors: v.n, linkOnly: v.link_only, events };
 }

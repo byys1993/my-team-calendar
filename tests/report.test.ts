@@ -41,6 +41,29 @@ describe("주간 운영 리포트", () => {
     expect(rep.text).toContain("Claude");
   });
 
+  it("링크로 팀만 추가하고 나간 방문은 빼고 따로 적는다", async () => {
+    const id = (n: number) => `cccccccc-3333-4333-8333-33333333333${n}`;
+    const link = async (v: string, day: string) => {
+      await recordVisit(db, v, seoul(`${day}T10:00:00`));
+      await recordEvent(db, v, "link_add", seoul(`${day}T10:00:01`));
+      await recordEvent(db, v, "team_pick", seoul(`${day}T10:00:01`));
+    };
+    await link(id(1), "2026-10-20"); // 추가만 하고 나감 → 뺀다
+    await link(id(2), "2026-10-20"); // 추가만 하고 나감 → 뺀다
+    await link(id(3), "2026-10-20"); // 구독 창까지 엶 → 센다
+    await recordEvent(db, id(3), "sub_open", seoul("2026-10-20T10:05:00"));
+    await link(id(4), "2026-10-20"); // 다른 날 다시 옴 → 센다
+    await recordVisit(db, id(4), seoul("2026-10-22T10:00:00"));
+    await recordVisit(db, A, seoul("2026-10-21T10:00:00")); // 링크 없이 팀만 고름 → 센다
+    await recordEvent(db, A, "team_pick", seoul("2026-10-21T10:01:00"));
+
+    const rep = await buildWeeklyReport(db, "https://x", seoul("2026-10-26T09:05:00"));
+    expect(rep.subject).toContain("방문 3명 · 팀 선택 3명");
+    expect(rep.text).toContain("팀 고름: 3명 · 100% (+3)");
+    expect(rep.text).toContain("링크로 팀만 추가하고 나감: 2명 (+2)");
+    expect(rep.text).toContain("방문 3명 → 팀 고름 3명");
+  });
+
   it("확인할 일은 정해진 기간의 리포트에만 나온다", async () => {
     const text = async (day: string) => (await buildWeeklyReport(db, "https://x", seoul(`${day}T09:05:00`))).text;
     expect(await text("2026-11-02")).not.toContain("이번 주 확인할 일");

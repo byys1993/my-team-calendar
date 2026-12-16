@@ -91,7 +91,10 @@ export default async function AdminHome() {
       </section>
       <section>
         <h2>이용 흐름</h2>
-        <p className="muted">기간 안에 그 행동을 한 번이라도 한 사람 수 (괄호는 방문자 대비). 어디서 많이 빠지는지 보는 용도입니다.</p>
+        <p className="muted">
+          기간 안에 그 행동을 한 번이라도 한 사람 수 (괄호는 방문자 대비). 어디서 많이 빠지는지 보는 용도입니다.
+          링크로 팀만 추가하고 나간 방문은 로봇일 수 있어 빼고, 맨 아래에 따로 적습니다.
+        </p>
         <table className="admin-table">
           <thead>
             <tr>
@@ -114,6 +117,11 @@ export default async function AdminHome() {
                 </td>
               </tr>
             ))}
+            <tr>
+              <td>링크로 팀만 추가하고 나감 (위 숫자에서 뺌)</td>
+              <td className="num">{week.linkOnly.toLocaleString()}</td>
+              <td className="num">{month.linkOnly.toLocaleString()}</td>
+            </tr>
           </tbody>
         </table>
       </section>

@@ -92,6 +92,7 @@ export async function buildWeeklyReport(db: Db, siteUrl: string, now = new Date(
   for (const [name, get] of steps) {
     lines.push(`  ${name}: ${get(week)}명 · ${pct(get(week), week.visitors)} (${delta(get(week), get(prev))})`);
   }
+  lines.push(`  ※ 링크로 팀만 추가하고 나감: ${week.linkOnly}명 (${delta(week.linkOnly, prev.linkOnly)}) — 로봇일 수 있어 위 숫자에서 뺐어요`);
   lines.push("", "■ 지난 30일");
   lines.push(
     `  방문 ${month.visitors}명 → 팀 고름 ${month.events.team_pick}명 → 캘린더 구독 ${subscribed(month)}명 → 알림 켬 ${month.events.notify_on}명`,
