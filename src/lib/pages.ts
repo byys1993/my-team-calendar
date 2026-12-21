@@ -72,7 +72,7 @@ export async function getTeamPage(db: Db, slug: string, locale: Locale, now = ne
   const team = catalog.teams.find((t) => t.slug === slug);
   if (!team) return null;
   const competition = catalog.competitions.find((c) => c.slug === team.competition) ?? null;
-  const matches = (await getMatchesForTeams(db, [slug], locale)).filter((m) => m.status !== "cancelled");
+  const matches = (await getMatchesForTeams(db, [slug], locale, { now })).filter((m) => m.status !== "cancelled");
   const t = now.getTime();
   const upcoming = matches.filter((m) => startMs(m) >= t - LIVE_MS).slice(0, 12);
   const recent = matches

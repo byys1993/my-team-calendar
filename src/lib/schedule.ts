@@ -223,7 +223,7 @@ export async function getMatchesForTeams(
   db: Db,
   teamSlugs: string[],
   locale: Locale,
-  opts: { f1MainOnly?: boolean } = {},
+  opts: { f1MainOnly?: boolean; now?: Date } = {},
 ): Promise<ScheduleMatch[]> {
   if (teamSlugs.length === 0) return [];
   const picks = teamSlugs.filter((s) => f1Pick(s));
@@ -231,8 +231,8 @@ export async function getMatchesForTeams(
     db,
     locale,
     `(h.slug = any(string_to_array($2, ',')) or a.slug = any(string_to_array($2, ',')) or (c.slug = 'f1' and $3::boolean))
-       and coalesce(m.start_at, m.date_only::timestamptz) >= now() - interval '62 days'`,
-    [teamSlugs.join(","), picks.length > 0],
+       and coalesce(m.start_at, m.date_only::timestamptz) >= $4::timestamptz - interval '62 days'`,
+    [teamSlugs.join(","), picks.length > 0, (opts.now ?? new Date()).toISOString()],
     picks,
   );
   return opts.f1MainOnly ? rows.filter((m) => !isMinorF1Session(m)) : rows;

@@ -119,7 +119,7 @@ describe("결과 저장과 내 팀 기준 승무패", () => {
     await upsertMatches(db, eplId, "espn", [espnMatch()]);
     await upsertMatches(db, eplId, "espn", [espnMatch({ homeScore: 2, awayScore: 2 })]);
     await upsertMatches(db, eplId, "espn", [espnMatch()]);
-    const [m] = await getMatchesForTeams(db, ["arsenal"], "ko");
+    const [m] = await getMatchesForTeams(db, ["arsenal"], "ko", { now: new Date("2026-10-28T00:00:00Z") });
     expect(m).toMatchObject({ homeScore: 2, awayScore: 2, sequence: 0 });
   });
 
@@ -173,7 +173,7 @@ describe("승부차기", () => {
     const { db, eplId } = (await setupDb()) as { db: Db & { close(): Promise<void> }; eplId: number };
     try {
       await upsertMatches(db, eplId, "espn", [espnMatch({ roundLabel: "Everton win 5-3 on penalties", homeScore: 1, awayScore: 1, homePen: 3, awayPen: 5 })]);
-      const [saved] = await getMatchesForTeams(db, ["arsenal"], "ko");
+      const [saved] = await getMatchesForTeams(db, ["arsenal"], "ko", { now: new Date("2026-10-28T00:00:00Z") });
       expect(saved).toMatchObject({ homeScore: 1, awayScore: 1, homePen: 3, awayPen: 5, roundLabel: null });
     } finally {
       await db.close();

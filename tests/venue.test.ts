@@ -13,7 +13,7 @@ describe("경기장: 출처에 없으면 홈팀 경기장", () => {
       espnMatch({ externalId: "3", venue: null, isNeutral: true, startAt: "2026-10-26T14:00:00.000Z" }),
       espnMatch({ externalId: "4", venue: null, roundLabel: "@stage:final", startAt: "2026-10-27T14:00:00.000Z" }),
     ]);
-    const list = await getMatchesForTeams(db, ["arsenal"], "ko");
+    const list = await getMatchesForTeams(db, ["arsenal"], "ko", { now: new Date("2026-10-28T00:00:00Z") });
     expect(list.map((m) => [m.venue, m.venueCity])).toEqual([
       ["Emirates Stadium", "London, England"],
       ["Wembley Stadium", null],
