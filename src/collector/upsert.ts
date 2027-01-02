@@ -143,6 +143,20 @@ class TeamResolver {
   }
 }
 
+// DB(jsonb)는 객체의 키 순서를 바꿔 저장한다 (짧은 키부터). 순서와 상관없이 같은 값인지 비교한다.
+function canonical(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(canonical);
+  if (v && typeof v === "object") {
+    return Object.fromEntries(
+      Object.keys(v)
+        .sort()
+        .map((k) => [k, canonical((v as Record<string, unknown>)[k])]),
+    );
+  }
+  return v;
+}
+export const sameJson = (a: unknown, b: unknown) => JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));
+
 function sameTime(a: Date | null, b: string | null): boolean {
   if (!a || !b) return a == null && b == null;
   return a.getTime() === new Date(b).getTime();
@@ -388,8 +402,8 @@ export async function upsertMatches(
       row.home_pen !== homePen ||
       row.away_pen !== awayPen ||
       row.extra !== extra ||
-      JSON.stringify(row.podium) !== JSON.stringify(podium) ||
-      JSON.stringify(row.results) !== JSON.stringify(results);
+      !sameJson(row.podium, podium) ||
+      !sameJson(row.results, results);
     if (!scheduleChanged && !otherChanged) continue;
     updates.push({
       id: row.id,

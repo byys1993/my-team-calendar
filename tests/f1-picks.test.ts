@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { jolpica } from "@/collector/sources/f1";
-import type { Podium } from "@/collector/types";
+import type { Podium, SourceMatch } from "@/collector/types";
 import { upsertMatches } from "@/collector/upsert";
 import type { Db } from "@/lib/db";
 import { createMemoryDb } from "@/lib/db/pglite";
@@ -30,6 +30,8 @@ describe("F1 팀·드라이버 고르기", () => {
 
   describe("DB", () => {
     let db: Db & { close(): Promise<void> };
+    let id: number;
+    let ev: (kind: string, h: number, extra?: object) => SourceMatch;
     beforeEach(async () => {
       db = await createMemoryDb();
       await migrate(db);
@@ -49,10 +51,10 @@ describe("F1 팀·드라이버 고르기", () => {
           ...f1Seed.teams,
         ],
       });
-      const [{ id }] = await db.query<{ id: number }>("select id from competition where slug = 'f1'");
+      [{ id }] = await db.query<{ id: number }>("select id from competition where slug = 'f1'");
       const start = new Date(Date.now() - 3 * 86_400_000);
       const at = (h: number) => new Date(start.getTime() + h * 3600_000).toISOString();
-      const ev = (kind: string, h: number, extra: object = {}) => ({
+      ev = (kind: string, h: number, extra: object = {}) => ({
         externalId: `2026-20-${kind}`,
         season: "2026",
         title: `@f1:Mexico City Grand Prix:${kind}`,
@@ -69,6 +71,20 @@ describe("F1 팀·드라이버 고르기", () => {
       ]);
     });
     afterEach(() => db.close());
+
+    it("같은 결과를 다시 받으면 바뀐 것으로 세지 않는다 (DB 가 키 순서를 바꿔 저장해도)", async () => {
+      const again = await upsertMatches(db, id, "jolpica", [
+        ev("fp1", 0),
+        ev("qualifying", 24, { podium: [RESULTS[0]], results: RESULTS }),
+        ev("race", 48, { podium: RESULTS.slice(0, 3), results: RESULTS }),
+      ]);
+      expect(again.updated).toBe(0);
+      // 결과가 실제로 바뀌면 갱신한다
+      const changed = await upsertMatches(db, id, "jolpica", [
+        ev("race", 48, { podium: RESULTS.slice(0, 3), results: [...RESULTS.slice(0, 3), row(8, "hamilton", "Ferrari")] }),
+      ]);
+      expect(changed.updated).toBe(1);
+    });
 
     it("팀·드라이버를 고르면 F1 의 모든 세션(연습 주행 포함)과 그 순위 줄만 받는다", async () => {
       const hamilton = await getMatchesForTeams(db, ["f1-hamilton"], "ko");
