@@ -455,17 +455,21 @@ export async function fetchStandings(
       return [parseKovoStandings(list)];
     }
     case "kleague": {
-      const year = kstYear(now);
-      // POST 본문으로 보내면 리그 번호를 무시하고 K리그1 을 준다. 화면처럼 주소에 붙여 보낸다.
-      const res = await request(
-        fetcher,
-        `https://www.kleague.com/record/teamRank.do?leagueId=${spec.league}&year=${year}&stadium=all&recordType=rank`,
-        { "X-Requested-With": "XMLHttpRequest", "Accept-Language": "ko-KR" },
-      );
-      if (!res.ok) throw new SourceError(`K리그 순위 ${res.status}`);
-      const body = (await res.json()) as { data?: { teamRank?: KleagueRank[] } };
-      if (!Array.isArray(body.data?.teamRank)) throw new SourceError("K리그 순위 형식이 바뀌었습니다");
-      return [parseKleagueStandings(body.data.teamRank, year)];
+      // 해가 바뀐 뒤 개막(2월 말) 전에는 올해 순위가 비어 있으니 지난 시즌을 보여 준다
+      const year = Number(kstYear(now));
+      for (const season of [String(year), String(year - 1)]) {
+        // POST 본문으로 보내면 리그 번호를 무시하고 K리그1 을 준다. 화면처럼 주소에 붙여 보낸다.
+        const res = await request(
+          fetcher,
+          `https://www.kleague.com/record/teamRank.do?leagueId=${spec.league}&year=${season}&stadium=all&recordType=rank`,
+          { "X-Requested-With": "XMLHttpRequest", "Accept-Language": "ko-KR" },
+        );
+        if (!res.ok) throw new SourceError(`K리그 순위 ${res.status}`);
+        const body = (await res.json()) as { data?: { teamRank?: KleagueRank[] } };
+        if (!Array.isArray(body.data?.teamRank)) throw new SourceError("K리그 순위 형식이 바뀌었습니다");
+        if (body.data.teamRank.length) return [parseKleagueStandings(body.data.teamRank, season)];
+      }
+      return [];
     }
     case "lolesports": {
       const headers = { "x-api-key": "0TvQnueqKa5mxJntVWt0w4LpLfEkrV1Ta8rQBb9Z" };

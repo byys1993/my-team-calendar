@@ -1,5 +1,5 @@
 import type { Fetcher, Podium, SourceAdapter, SourceMatch, SourceTeam } from "../types";
-import { getJsonRetry, sleep } from "./http";
+import { getJsonRetry, SourceError, sleep } from "./http";
 
 // F1 세션은 모두 '시리즈'(시드의 f1 팀)의 이벤트로 저장한다. 그랑프리의 연습·예선·스프린트 예선·스프린트·결승.
 // 사용자는 시리즈 전체나 팀·드라이버를 고른다 (src/lib/f1picks.ts). 팀·드라이버의 순위는 results(전체 순위)에서 찾는다.
@@ -133,8 +133,16 @@ export function jolpica(fetcher: Fetcher = fetch, opts: { delayMs?: number; retr
   return {
     source: "jolpica",
     async fetchMatches(season) {
-      const s = encodeURIComponent(season);
-      const json = await getJson<{ MRData: { RaceTable: { Races: JolpicaRace[] } } }>(`${base}/${s}/races/?limit=100`);
+      type RaceTable = { MRData: { RaceTable: { season?: string; Races: JolpicaRace[] } } };
+      let s = encodeURIComponent(season);
+      let json = await getJson<RaceTable>(`${base}/${s}/races/?limit=100`);
+      // 해가 바뀌면 'current' 가 새 시즌을 가리키지만, 새 시즌 일정이 올라오기 전(1월 초 등)에는 비어 있다.
+      // 그동안은 지난 시즌을 그대로 받아 수집이 실패로 남지 않게 한다 (저장된 일정·결과는 그대로).
+      const cur = Number(json.MRData.RaceTable.season);
+      if (season === "current" && json.MRData.RaceTable.Races.length === 0 && cur > 1950) {
+        s = String(cur - 1);
+        json = await getJson<RaceTable>(`${base}/${s}/races/?limit=100`);
+      }
       // 끝난 세션의 전체 순위 (결승·스프린트·예선). 한 쪽에 100줄씩이라 시즌 전체를 쪽을 넘기며 받는다.
       const results: { kind: SessionKind; races: JolpicaResultRace[] }[] = [];
       for (const q of RESULT_QUERIES) {
@@ -207,6 +215,15 @@ export function openF1(
     if (delayMs) await sleep(delayMs);
     return getJsonRetry<T>(fetcher, url, { waitMs: opts.retryWaitMs });
   };
+  // 아직 자료가 없는 해는 빈 목록 대신 404 를 준다 (2027-01 에 내년 일정을 물었을 때 확인)
+  const listOrNone = async <T,>(url: string): Promise<T[]> => {
+    try {
+      return await getJson<T[]>(url);
+    } catch (err) {
+      if (err instanceof SourceError && err.message.startsWith("404 ")) return [];
+      throw err;
+    }
+  };
   return {
     source: "openf1",
     async fetchMatches() {
@@ -214,7 +231,7 @@ export function openF1(
       const year = now().getUTCFullYear();
       const result: SourceMatch[] = [];
       for (const y of [year, year + 1]) {
-        const sessions = await getJson<OpenF1Session[]>(`https://api.openf1.org/v1/sessions?year=${y}`);
+        const sessions = await listOrNone<OpenF1Session>(`https://api.openf1.org/v1/sessions?year=${y}`);
         if (sessions.length === 0) continue;
         const meetings = await getJson<OpenF1Meeting[]>(`https://api.openf1.org/v1/meetings?year=${y}`);
         result.push(...parseOpenF1(sessions, meetings));

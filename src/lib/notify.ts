@@ -197,7 +197,7 @@ export async function runNotifications(
     const today = toDateKey(now, tz);
     const slugs = (r.selections ?? []).filter((s) => s.enabled).map((s) => s.slug);
     const locale: Locale = isLocale(r.locale) ? r.locale : "ko";
-    const all = await getMatchesForTeams(db, slugs, locale, { f1MainOnly: r.f1_main_only });
+    const all = await getMatchesForTeams(db, slugs, locale, { f1MainOnly: r.f1_main_only, now });
     const matches = pickMatches(all, r.notify_mode, now, tz, r.notify_hour);
     if (matches.length === 0) {
       emptyDone.push({ userId: r.id, today });
